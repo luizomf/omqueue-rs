@@ -1,0 +1,67 @@
+#!/bin/bash
+# scripts/sign-mac FILE: sign an omq build with a certificate of this Mac's own,
+# so macOS takes the next build for the same program and keeps the permissions
+# you allowed. Then: FILE install
+#
+# The first run makes the certificate (self-signed, no Apple account) in
+# ~/Library/Application Support/omq/signing. Keep that folder: without it you
+# sign with a new certificate and allow everything again.
+set -euo pipefail
+umask 077
+
+die() { echo "sign-mac: $*" >&2; exit 1; }
+[ $# -eq 1 ] || { sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 2; }
+[ "$(uname)" = Darwin ] || die "only macOS needs this"
+[ -f "$1" ] || die "no such file: $1"
+
+dir="$HOME/Library/Application Support/omq/signing"
+keychain="$dir/signing.keychain-db"
+password="$dir/password"
+
+# Commands on standard input, so no password shows in `ps`. It exits 0 even when
+# one fails, and an error may repeat the password: whoever calls checks the result.
+security_commands() { /usr/bin/security -i >/dev/null 2>&1 || true; }
+identity() {
+  /usr/bin/security find-identity -p codesigning "$keychain" | awk '$1 == "1)" { print $2; exit }'
+}
+
+if [ ! -e "$keychain" ]; then
+  mkdir -p "$dir"
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  /usr/bin/openssl rand -hex 24 > "$password"
+  cat > "$tmp/request" <<'REQUEST'
+[req]
+distinguished_name = name
+x509_extensions = extensions
+prompt = no
+[name]
+CN = omq local signing
+[extensions]
+basicConstraints = critical,CA:false
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,codeSigning
+REQUEST
+  /usr/bin/openssl req -x509 -newkey rsa:3072 -nodes -days 10950 -config "$tmp/request" \
+    -keyout "$tmp/key" -out "$tmp/certificate" 2>/dev/null
+  /usr/bin/openssl pkcs12 -export -inkey "$tmp/key" -in "$tmp/certificate" \
+    -out "$tmp/identity.p12" -passout "file:$password"
+  secret=$(cat "$password")
+  security_commands <<COMMANDS
+create-keychain -p "$secret" "$keychain"
+set-keychain-settings "$keychain"
+unlock-keychain -p "$secret" "$keychain"
+import "$tmp/identity.p12" -k "$keychain" -f pkcs12 -P "$secret" -T /usr/bin/codesign
+set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$secret" "$keychain"
+COMMANDS
+  [ -n "$(identity)" ] || { rm -f "$keychain" "$password"; die "couldn't make a certificate"; }
+  echo "made a signing certificate in $dir"
+fi
+
+[ -s "$password" ] || die "$password is missing, so $keychain can't be opened: move the folder away to start over"
+security_commands <<COMMANDS
+unlock-keychain -p "$(cat "$password")" "$keychain"
+COMMANDS
+/usr/bin/codesign --force --keychain "$keychain" --sign "$(identity)" \
+  --identifier com.omqueue.omq --timestamp=none "$1"
+echo "signed $1"

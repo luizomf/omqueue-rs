@@ -1,0 +1,4 @@
+# Skip crate versions younger than a week: a hijacked release is usually
+# pulled by then.
+[registry]
+global-min-publish-age = "7 days"
