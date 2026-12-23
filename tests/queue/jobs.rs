@@ -432,6 +432,8 @@ fn a_command_line_makes_the_same_job_a_document_does() {
         "{listed}"
     );
     assert!(listed.contains("  \"greeting\"  "), "{listed}");
+    // The word people type first.
+    assert_eq!(queue.omq(&["list"]).stdout, listed.as_bytes());
 }
 
 #[test]

@@ -76,6 +76,7 @@ enum Action {
         json: bool,
     },
     /// List jobs, newest first
+    #[command(visible_alias = "list")]
     Ls {
         /// Only this label
         #[arg(long)]

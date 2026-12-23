@@ -153,6 +153,7 @@ omq schedule-add FILE|- [--json] accept a schedule document
 omq schedule-add --cron EXPRESSION [--tz ZONE] [OPTIONS] -- COMMAND [ARGUMENT…]
 omq schedule-add --at TIME [--tz ZONE] [OPTIONS] -- COMMAND [ARGUMENT…]
 omq ls [--label L] [--key K] [--state S,…] [--since DURATION] [--limit N] [--json]
+omq list …                       the same as ls
 omq show ID [--json]
 omq logs ID [-f] [--err]         stdout and stderr to their own streams; -f ends with the job
 omq cancel ID
