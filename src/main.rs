@@ -228,7 +228,7 @@ fn act(action: Action) -> Result<ExitCode> {
         Action::Logs { id, follow, err } => commands::logs(&spool, &id, follow, err)?,
         Action::Cancel { id } => commands::cancel(&spool, &id)?,
         Action::Schedules { all, label, json } => {
-            commands::schedules(&spool, all, label.as_deref(), json)?;
+            return commands::schedules(&spool, all, label.as_deref(), json);
         }
         Action::Export { id } => commands::export(&spool, &id)?,
         Action::Unschedule { id } => commands::unschedule(&spool, &id)?,

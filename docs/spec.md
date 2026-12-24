@@ -274,6 +274,11 @@ schedule `schedules --all` lists.
 `at`, `timeZone`, `concurrencyKey`, `timeoutMs`, `command`, `createdAt`,
 `frontier` (the newest occurrence fired or skipped), `lastSkippedAt`, `held`.
 
+A schedule whose file is damaged doesn't hide the others: `schedules` lists
+those, names that file on standard error and exits 1, whatever the `--label`.
+After `unschedule` only `--all` still finds it, in `schedules/done/`, until it
+is pruned or deleted.
+
 ### Status JSON
 
 `healthy`, `problems` (a list of sentences), `loopRunning`, `heartbeatAgeMs`,
