@@ -282,6 +282,52 @@ fn a_removed_schedule_says_so_before_the_loop_sees_it() {
 }
 
 #[test]
+fn a_damaged_schedule_doesnt_hide_the_others() {
+    let queue = Queue::started();
+    let mut document = shell("echo ran >> fired");
+    document["command"]["workingDirectory"] = json!(queue.home.path());
+    for id in ["cut", "good"] {
+        let mut later = with(document.clone(), "at", json!("2100-01-01T12:00:00Z"));
+        later["scheduleId"] = json!(id);
+        queue.send("schedule-add", &later);
+    }
+    let file = queue.state("schedules/cut.json");
+    fs::write(&file, "{").unwrap();
+
+    let listed = |arguments: &[&str], damaged: &Path| {
+        let output = queue.omq(arguments);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let errors = String::from_utf8(output.stderr).unwrap();
+        assert!(errors.contains(damaged.to_str().unwrap()), "{errors}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let ids = |text: &str| -> Vec<String> {
+        let value: serde_json::Value = serde_json::from_str(text).unwrap();
+        let rows = value["schedules"].as_array().unwrap();
+        let id = |row: &serde_json::Value| row["scheduleId"].as_str().unwrap().to_owned();
+        rows.iter().map(id).collect()
+    };
+    assert!(listed(&["schedules"], &file).starts_with("good "));
+    assert_eq!(ids(&listed(&["schedules", "--json"], &file)), ["good"]);
+
+    // The loop goes on too.
+    let mut due = with(document, "at", json!("2026-01-01T12:00:00Z"));
+    due["scheduleId"] = json!("due");
+    queue.send("schedule-add", &due);
+    eventually("it fires", || read(&queue.path("fired")) == "ran\n");
+    let ended = queue.state("schedules/done/due.json");
+    eventually("it ends", || ended.exists());
+
+    // Removed, it's out of the way of what is active, and still told with --all.
+    assert!(queue.omq(&["unschedule", "cut"]).status.success());
+    let removed = queue.state("schedules/done/cut.json");
+    eventually("it goes", || removed.exists() && !file.exists());
+    assert_eq!(ids(&queue.json(&["schedules", "--json"]).to_string()), ["good"]);
+    let all = listed(&["schedules", "--all", "--json"], &removed);
+    assert_eq!(ids(&all), ["good", "due"]);
+}
+
+#[test]
 fn a_large_input_arrives_whole() {
     let queue = Queue::started();
     let input = "\"\\\n".repeat(400_000);
