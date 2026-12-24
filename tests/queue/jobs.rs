@@ -322,7 +322,10 @@ fn a_damaged_schedule_doesnt_hide_the_others() {
     assert!(queue.omq(&["unschedule", "cut"]).status.success());
     let removed = queue.state("schedules/done/cut.json");
     eventually("it goes", || removed.exists() && !file.exists());
-    assert_eq!(ids(&queue.json(&["schedules", "--json"]).to_string()), ["good"]);
+    assert_eq!(
+        ids(&queue.json(&["schedules", "--json"]).to_string()),
+        ["good"]
+    );
     let all = listed(&["schedules", "--all", "--json"], &removed);
     assert_eq!(ids(&all), ["good", "due"]);
 }

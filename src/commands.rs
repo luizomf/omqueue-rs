@@ -421,12 +421,7 @@ fn schedule_json(record: &ScheduleRecord, hold: Option<ClockHold>) -> Value {
 
 /// Lists what can be read and names the rest, whose label nobody knows. Then it
 /// fails, or a script would take an incomplete list for a whole one.
-pub fn schedules(
-    spool: &Spool,
-    all: bool,
-    label: Option<&str>,
-    as_json: bool,
-) -> Result<ExitCode> {
+pub fn schedules(spool: &Spool, all: bool, label: Option<&str>, as_json: bool) -> Result<ExitCode> {
     let hold = files::read_json(&spool.clock_hold())?;
     let mut read = read_schedules(spool, &spool.schedules())?;
     if all {
