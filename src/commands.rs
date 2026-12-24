@@ -352,10 +352,13 @@ fn read_schedules(spool: &Spool, dir: &Path) -> Result<Vec<Result<ScheduleRecord
     let mut records = Vec::new();
     for id in names.iter().filter_map(|name| name.strip_suffix(".json")) {
         let read = || -> Result<Option<ScheduleRecord>> {
-            let Some(schedule) = files::read_json(&dir.join(format!("{id}.json")))? else {
+            let file = dir.join(format!("{id}.json"));
+            let schedule = files::read_json(&file).with_context(|| file.display().to_string())?;
+            let Some(schedule) = schedule else {
                 return Ok(None);
             };
-            let state = files::read_json(&dir.join(format!("{id}.state")))?;
+            let file = dir.join(format!("{id}.state"));
+            let state = files::read_json(&file).with_context(|| file.display().to_string())?;
             let mut state: ScheduleState = state.unwrap_or_default();
             // Asked for, so it won't fire again, though the loop hasn't moved it.
             if spool.schedule_remove(id).exists() {
@@ -416,14 +419,31 @@ fn schedule_json(record: &ScheduleRecord, hold: Option<ClockHold>) -> Value {
     value
 }
 
-pub fn schedules(spool: &Spool, all: bool, label: Option<&str>, as_json: bool) -> Result<()> {
+/// Lists what can be read and names the rest, whose label nobody knows. Then it
+/// fails, or a script would take an incomplete list for a whole one.
+pub fn schedules(
+    spool: &Spool,
+    all: bool,
+    label: Option<&str>,
+    as_json: bool,
+) -> Result<ExitCode> {
     let hold = files::read_json(&spool.clock_hold())?;
-    let mut records = read_schedules(spool, &spool.schedules())?;
+    let mut read = read_schedules(spool, &spool.schedules())?;
     if all {
-        records.extend(read_schedules(spool, &spool.schedules_done())?);
+        read.extend(read_schedules(spool, &spool.schedules_done())?);
     }
-    let mut records: Vec<ScheduleRecord> = records.into_iter().collect::<Result<_>>()?;
-    records.retain(|record| {
+    let mut code = ExitCode::SUCCESS;
+    let mut records = Vec::new();
+    for record in read {
+        match record {
+            Ok(record) => records.push(record),
+            Err(error) => {
+                eprintln!("omq: unreadable {error:#}");
+                code = ExitCode::FAILURE;
+            }
+        }
+    }
+    records.retain(|record: &ScheduleRecord| {
         (all || record.state.ended.is_none())
             && label.is_none_or(|label| record.schedule.work.label.as_deref() == Some(label))
     });
@@ -432,7 +452,8 @@ pub fn schedules(spool: &Spool, all: bool, label: Option<&str>, as_json: bool) -
             .iter()
             .map(|record| schedule_json(record, hold))
             .collect();
-        return print_json(&json!({"schedules": values}));
+        print_json(&json!({"schedules": values}))?;
+        return Ok(code);
     }
     let mut out = io::stdout().lock();
     for ScheduleRecord { schedule, state } in &records {
@@ -451,7 +472,7 @@ pub fn schedules(spool: &Spool, all: bool, label: Option<&str>, as_json: bool) -
             when
         )?;
     }
-    Ok(())
+    Ok(code)
 }
 
 pub fn export(spool: &Spool, id: &str) -> Result<()> {
