@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.93"
 description = "A small durable job queue and scheduler for one user on one host"
-license = "AGPL-3.0-or-later"
+license = "MIT"
 repository = "https://github.com/luizomf/omqueue-rs"
 publish = false
 
