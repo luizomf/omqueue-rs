@@ -174,6 +174,4 @@ It runs the author's own machines. Found a security problem? Please
 
 ## License
 
-Copyright (C) 2026 Otávio Miranda. [AGPL-3.0-or-later](LICENSE): if you
-distribute a modified version, or run one as a service for others over a
-network, you must offer its source under the same license.
+[MIT](LICENSE). Copyright (c) 2026 Luiz Otávio Miranda.
